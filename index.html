@@ -1,0 +1,1570 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Useloc MDM — Gestão de Aparelhos e Bloqueio Remoto</title>
+  <!-- Fonte Inter com fallback para system-ui -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            obsidian: '#16181C',
+            slatecard: '#1F2329',
+            slateborder: '#323741',
+            slatehover: '#272C34',
+            mutedgray: '#9CA3AF',
+            offwhite: '#F5F6F8',
+            gold: {
+              DEFAULT: '#D4AF37',
+              light: '#E8C96A',
+              dark: '#B59024',
+              soft: 'rgba(212, 175, 55, 0.14)'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      background-color: #16181C;
+      color: #F5F6F8;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    /* Scrollbars discretas em cinza grafite */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #16181C; }
+    ::-webkit-scrollbar-thumb { background: #323741; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4B5563; }
+
+    /* Efeito metálico sutil no dourado */
+    .gold-gradient {
+      background: linear-gradient(135deg, #E8C96A 0%, #D4AF37 50%, #B59024 100%);
+    }
+    .gold-text {
+      background: linear-gradient(135deg, #F3DC8A 0%, #D4AF37 55%, #B59024 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .gold-ring:focus {
+      outline: none;
+      border-color: #D4AF37;
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.18);
+    }
+
+    /* Animações suaves */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0.7; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    @keyframes toastIn {
+      from { transform: translateY(14px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-view { animation: fadeIn 0.22s ease-out; }
+    .animate-drawer { animation: slideInRight 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+    .animate-toast { animation: toastIn 0.22s ease-out; }
+
+    /* Checkbox estilizado em dourado */
+    input[type="checkbox"].gold-check {
+      accent-color: #D4AF37;
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-offwhite antialiased overflow-x-hidden">
+
+  <!-- Overlay mobile para sidebar -->
+  <div id="sidebarOverlay" class="fixed inset-0 bg-black/65 backdrop-blur-[2px] z-30 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+  <div class="min-h-screen flex">
+    <!-- BARRA LATERAL -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#1B1E24] border-r border-slateborder flex flex-col shrink-0 transition-transform duration-200 -translate-x-full lg:translate-x-0">
+      <!-- Logo -->
+      <div class="px-5 py-5 border-b border-slateborder flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl gold-gradient flex items-center justify-center shadow-lg shadow-gold/20 shrink-0">
+            <!-- Escudo + smartphone inline SVG -->
+            <svg class="w-5 h-5 text-[#16181C]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="2" width="12" height="20" rx="2.5"></rect>
+              <path d="M9.5 11.5L11.2 13.2L15 9.2"></path>
+              <circle cx="12" cy="18" r="0.7" fill="currentColor"></circle>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="font-extrabold tracking-tight text-base leading-none gold-text">USELOC MDM</div>
+            <p class="text-[11px] text-mutedgray font-mono mt-1 truncate">mdm.useloc.api.br</p>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-mutedgray hover:text-offwhite hover:bg-slatehover" aria-label="Fechar menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Status do servidor -->
+      <div class="px-4 pt-4">
+        <div class="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-obsidian border border-slateborder">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+          <span class="text-[11px] font-medium text-offwhite/90 truncate">Simulação · NanoMDM</span>
+        </div>
+      </div>
+
+      <!-- Menu de Navegação -->
+      <nav class="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
+        <button data-nav="fleet" onclick="switchView('fleet')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Visão Geral &amp; Frota</span>
+          </span>
+          <span id="navBadgeTotal" class="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slatehover text-mutedgray">14</span>
+        </button>
+
+        <button data-nav="control" onclick="switchView('control')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            <span>Bloqueio / Desbloqueio</span>
+          </span>
+          <span id="navBadgePendingCmd" class="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-gold/15 text-gold-light">0</span>
+        </button>
+
+        <button data-nav="rules" onclick="switchView('rules')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span>Regras D+2 &amp; Cobrança</span>
+        </button>
+
+        <button data-nav="audit" onclick="switchView('audit')" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2z"/></svg>
+            <span>Log de Auditoria</span>
+          </span>
+          <span id="navBadgeAudit" class="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-slatehover text-mutedgray">0</span>
+        </button>
+
+        <button data-nav="api" onclick="switchView('api')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+          <span>API &amp; Integrações</span>
+        </button>
+      </nav>
+
+      <!-- Rodapé Sidebar -->
+      <div class="p-4 border-t border-slateborder">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slatecard border border-gold/40 flex items-center justify-center text-xs font-bold text-gold-light shrink-0">AD</div>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-offwhite truncate">Operador MDM</p>
+            <p class="text-[11px] text-mutedgray truncate">Acesso Administrativo</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Cabeçalho Superior -->
+      <header class="sticky top-0 z-20 bg-[#1B1E24]/95 backdrop-blur border-b border-slateborder px-4 sm:px-6 lg:px-8 py-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-xl border border-slateborder text-mutedgray hover:text-offwhite hover:bg-slatehover" aria-label="Abrir menu">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h1 id="pageTitle" class="text-lg sm:text-xl font-bold text-offwhite tracking-tight truncate">Visão Geral &amp; Frota</h1>
+                <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-gold/10 text-gold-light border border-gold/30">
+                  <span class="w-1.5 h-1.5 rounded-full bg-gold"></span>
+                  Modo Demonstração
+                </span>
+              </div>
+              <p id="pageSubtitle" class="text-xs text-mutedgray truncate">Gestão de aparelhos, bloqueio remoto e controle D+2</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2.5 w-full sm:w-auto">
+            <!-- Busca Rápida Global -->
+            <div class="relative flex-1 sm:w-64 lg:w-72">
+              <svg class="w-4 h-4 text-mutedgray absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+              <input id="globalSearch" type="text" oninput="handleGlobalSearch(this.value)" placeholder="Buscar cliente, modelo, IMEI, serial..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-obsidian border border-slateborder text-xs sm:text-sm text-offwhite placeholder:text-mutedgray/70 gold-ring transition-all" />
+            </div>
+            <!-- Botão Dourado + Novo Aparelho -->
+            <button onclick="openNewDeviceModal()" class="gold-gradient text-[#16181C] font-bold text-xs sm:text-sm px-3.5 sm:px-4 py-2 rounded-xl hover:brightness-105 active:scale-[0.99] transition-all shadow-md shadow-gold/15 flex items-center gap-1.5 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+              <span>Novo Aparelho</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- CONTEÚDO DAS ABAS -->
+      <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1480px] w-full mx-auto">
+
+        <!-- =============================================================== -->
+        <!-- ABA 1: VISÃO GERAL & FROTA                                      -->
+        <!-- =============================================================== -->
+        <section id="view-fleet" class="app-view space-y-6 animate-view">
+          <!-- KPIs + Mini Gráfico SVG -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div class="xl:col-span-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <!-- Total na Frota -->
+              <div class="bg-slatecard border border-slateborder hover:border-gold/50 transition-colors rounded-2xl p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-mutedgray">Total na Frota</span>
+                  <div class="w-9 h-9 rounded-xl bg-gold/10 border border-gold/30 text-gold flex items-center justify-center">
+                    <svg class="w-4.5 h-4.5 w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
+                  </div>
+                </div>
+                <div class="mt-4">
+                  <div id="kpiTotal" class="text-3xl font-extrabold text-offwhite tracking-tight">0</div>
+                  <p id="kpiTotalSub" class="text-xs text-mutedgray mt-1">iOS &amp; Android ativos</p>
+                </div>
+              </div>
+
+              <!-- Desbloqueados -->
+              <div class="bg-slatecard border border-slateborder hover:border-emerald-500/40 transition-colors rounded-2xl p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-mutedgray">Desbloqueados</span>
+                  <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 019.9-1"/></svg>
+                  </div>
+                </div>
+                <div class="mt-4">
+                  <div id="kpiUnlocked" class="text-3xl font-extrabold text-emerald-400 tracking-tight">0</div>
+                  <p class="text-xs text-mutedgray mt-1">Liberados em uso normal</p>
+                </div>
+              </div>
+
+              <!-- Bloqueados Remotamente -->
+              <div class="bg-slatecard border border-slateborder hover:border-red-500/40 transition-colors rounded-2xl p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-mutedgray">Bloqueados</span>
+                  <div class="w-9 h-9 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                  </div>
+                </div>
+                <div class="mt-4">
+                  <div id="kpiLocked" class="text-3xl font-extrabold text-red-400 tracking-tight">0</div>
+                  <p class="text-xs text-mutedgray mt-1">DeviceLock ativo via MDM</p>
+                </div>
+              </div>
+
+              <!-- Atraso D+2+ -->
+              <div class="bg-slatecard border border-gold/40 rounded-2xl p-5 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute inset-x-0 top-0 h-0.5 gold-gradient"></div>
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-gold-light">Atraso D+2+</span>
+                  <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+                  </div>
+                </div>
+                <div class="mt-4">
+                  <div id="kpiOverdueD2" class="text-3xl font-extrabold text-gold-light tracking-tight">0</div>
+                  <p class="text-xs text-mutedgray mt-1">Elegíveis p/ bloqueio D+2</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mini Gráfico SVG de Distribuição -->
+            <div class="xl:col-span-3 bg-slatecard border border-slateborder rounded-2xl p-4 flex items-center gap-4">
+              <div class="w-24 h-24 shrink-0 relative flex items-center justify-center">
+                <svg id="fleetDonutSvg" viewBox="0 0 100 100" class="w-full h-full -rotate-90"></svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span id="donutCenterVal" class="text-lg font-extrabold text-offwhite leading-none">14</span>
+                  <span class="text-[9px] uppercase tracking-wider text-mutedgray mt-0.5">frota</span>
+                </div>
+              </div>
+              <div id="donutLegend" class="flex-1 space-y-1.5 text-[11px] min-w-0"></div>
+            </div>
+          </div>
+
+          <!-- Barra de Filtros + Atalho D+2 -->
+          <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5" id="statusFilterChips">
+              <!-- chips renderizados via JS -->
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select id="platformFilter" onchange="renderFleet()" class="bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs font-medium text-offwhite gold-ring">
+                <option value="all">Plataforma: Todas</option>
+                <option value="iOS">iOS (NanoMDM)</option>
+                <option value="Android">Android</option>
+              </select>
+              <button onclick="lockAllEligibleD2()" class="px-3.5 py-2 rounded-xl border border-gold/50 bg-gold/10 hover:bg-gold/20 text-gold-light text-xs font-semibold transition-colors flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                <span>Bloquear todos D+2+</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra de Ações em Lote (visível quando há seleção) -->
+          <div id="bulkBar" class="hidden bg-[#242119] border border-gold/50 rounded-2xl px-4 py-3 flex-wrap items-center justify-between gap-3 animate-view">
+            <div class="flex items-center gap-2.5 text-sm">
+              <span id="bulkCount" class="inline-flex items-center justify-center w-6 h-6 rounded-full gold-gradient text-[#16181C] font-extrabold text-xs">0</span>
+              <span class="text-offwhite font-medium">aparelho(s) selecionado(s)</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openBulkLockModal()" class="px-3.5 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-600 text-white text-xs font-semibold transition-colors">Bloquear Selecionados</button>
+              <button onclick="bulkUnlockSelected()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors">Desbloquear Selecionados</button>
+              <button onclick="clearSelection()" class="px-3 py-1.5 rounded-xl bg-obsidian border border-slateborder text-mutedgray hover:text-offwhite text-xs font-medium transition-colors">Limpar</button>
+            </div>
+          </div>
+
+          <!-- Tabela Desktop -->
+          <div class="hidden md:block bg-slatecard border border-slateborder rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[1040px]">
+                <thead>
+                  <tr class="bg-[#191C21] border-b border-slateborder text-[11px] font-semibold uppercase tracking-wider text-mutedgray">
+                    <th class="py-3.5 px-4 w-10">
+                      <input type="checkbox" id="selectAllCheck" class="gold-check" onchange="toggleSelectAll(this.checked)" aria-label="Selecionar todos" />
+                    </th>
+                    <th class="py-3.5 px-3">Cliente</th>
+                    <th class="py-3.5 px-3">Modelo &amp; SO</th>
+                    <th class="py-3.5 px-3">IMEI / Serial</th>
+                    <th class="py-3.5 px-3">Bateria / Check-in</th>
+                    <th class="py-3.5 px-3">Financeiro</th>
+                    <th class="py-3.5 px-3">Status</th>
+                    <th class="py-3.5 px-4 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="fleetTableBody" class="divide-y divide-slateborder/70 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Cards Mobile -->
+          <div id="fleetMobileCards" class="md:hidden space-y-3"></div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- ABA 2: BLOQUEIO / DESBLOQUEIO (CONSOLE RÁPIDO & FILA MDM)       -->
+        <!-- =============================================================== -->
+        <section id="view-control" class="app-view hidden space-y-6 animate-view">
+          <!-- Console de Ação Rápida -->
+          <div class="bg-slatecard border border-gold/40 rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-base font-bold text-offwhite">Console de Ação Rápida</h2>
+                <p class="text-xs text-mutedgray">Localize um aparelho por IMEI, Serial ou nome do cliente e dispare o comando com 1 clique.</p>
+              </div>
+              <span class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-obsidian border border-slateborder text-gold-light">POST /v1/enqueue</span>
+            </div>
+            <div class="relative">
+              <svg class="w-4 h-4 text-mutedgray absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+              <input id="quickControlSearch" type="text" oninput="renderQuickControl()" placeholder="Digite IMEI, Nº de Série, modelo ou nome do cliente..." class="w-full pl-10 pr-4 py-3 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite placeholder:text-mutedgray/70 gold-ring" />
+            </div>
+            <div id="quickControlResults" class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+
+          <!-- Fila de Comandos MDM -->
+          <div class="bg-slatecard border border-slateborder rounded-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slateborder flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-offwhite">Fila de Comandos MDM (NanoMDM)</h2>
+                <p class="text-xs text-mutedgray">Simulação de estados do protocolo: <code class="text-gold-light">Acknowledged</code>, <code class="text-amber-300">Pending</code>, <code class="text-slate-300">NotNow</code>, <code class="text-sky-300">Sent</code></p>
+              </div>
+              <button onclick="processPendingCommands()" class="gold-gradient text-[#16181C] font-bold text-xs px-4 py-2 rounded-xl hover:brightness-105 transition-all">
+                Processar Pendentes
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[760px]">
+                <thead>
+                  <tr class="bg-[#191C21] border-b border-slateborder text-[11px] font-semibold uppercase tracking-wider text-mutedgray">
+                    <th class="py-3 px-5">Data / Hora</th>
+                    <th class="py-3 px-4">Comando</th>
+                    <th class="py-3 px-4">Alvo (Aparelho / Serial)</th>
+                    <th class="py-3 px-4">Motivo / Detalhe</th>
+                    <th class="py-3 px-5 text-right">Status MDM</th>
+                  </tr>
+                </thead>
+                <tbody id="commandQueueBody" class="divide-y divide-slateborder/70 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- ABA 3: REGRAS D+2 & COBRANÇA                                    -->
+        <!-- =============================================================== -->
+        <section id="view-rules" class="app-view hidden space-y-6 animate-view">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Toggles de Automação e Editor -->
+            <div class="lg:col-span-7 bg-slatecard border border-slateborder rounded-2xl p-5 sm:p-6 space-y-5">
+              <div>
+                <h2 class="text-base font-bold text-offwhite">Automação de Régua &amp; Bloqueio D+2</h2>
+                <p class="text-xs text-mutedgray mt-0.5">Todas as alterações ficam salvas localmente em <code>localStorage</code>.</p>
+              </div>
+
+              <div class="space-y-3">
+                <label class="flex items-start justify-between gap-4 p-4 rounded-xl bg-obsidian border border-slateborder cursor-pointer hover:border-gold/40 transition-colors">
+                  <div>
+                    <p class="text-sm font-semibold text-offwhite">Lembrete amigável no vencimento (D+0)</p>
+                    <p class="text-xs text-mutedgray mt-0.5">Envia aviso automático por WhatsApp/Asaas com link Pix no dia do vencimento.</p>
+                  </div>
+                  <input id="ruleD0" type="checkbox" class="gold-check mt-1 shrink-0" onchange="saveRules()" />
+                </label>
+
+                <label class="flex items-start justify-between gap-4 p-4 rounded-xl bg-obsidian border border-slateborder cursor-pointer hover:border-gold/40 transition-colors">
+                  <div>
+                    <p class="text-sm font-semibold text-offwhite">Aviso no 1º dia útil de atraso (D+1)</p>
+                    <p class="text-xs text-mutedgray mt-0.5">Notifica o cliente informando que o bloqueio será acionado caso não haja baixa até D+2 útil.</p>
+                  </div>
+                  <input id="ruleD1" type="checkbox" class="gold-check mt-1 shrink-0" onchange="saveRules()" />
+                </label>
+
+                <label class="flex items-start justify-between gap-4 p-4 rounded-xl bg-[#242119] border border-gold/50 cursor-pointer">
+                  <div>
+                    <p class="text-sm font-semibold text-gold-light">Bloqueio remoto automático no 2º dia útil (D+2 útil)</p>
+                    <p class="text-xs text-mutedgray mt-0.5">Enfileira comando <code>DeviceLock</code> automaticamente para contratos inadimplentes com 2+ dias úteis.</p>
+                  </div>
+                  <input id="ruleD2Lock" type="checkbox" class="gold-check mt-1 shrink-0" onchange="saveRules()" />
+                </label>
+
+                <label class="flex items-start justify-between gap-4 p-4 rounded-xl bg-obsidian border border-slateborder cursor-pointer hover:border-emerald-500/40 transition-colors">
+                  <div>
+                    <p class="text-sm font-semibold text-offwhite">Desbloqueio automático via webhook Asaas (Pix / boleto)</p>
+                    <p class="text-xs text-mutedgray mt-0.5">Ao receber confirmação de pagamento, dispara <code>DisableLostMode</code> imediatamente.</p>
+                  </div>
+                  <input id="ruleAutoUnlock" type="checkbox" class="gold-check mt-1 shrink-0" onchange="saveRules()" />
+                </label>
+              </div>
+
+              <!-- Editor da Mensagem de Tela Bloqueada -->
+              <div class="pt-3 border-t border-slateborder space-y-3">
+                <div>
+                  <label for="defaultLockMsg" class="block text-sm font-semibold text-offwhite mb-1">Texto padrão da tela de bloqueio</label>
+                  <textarea id="defaultLockMsg" rows="4" oninput="updateLockPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite gold-ring"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="defaultSupportPhone" class="block text-xs font-semibold text-mutedgray mb-1">Telefone de suporte exibido</label>
+                    <input id="defaultSupportPhone" type="text" oninput="updateLockPreview()" class="w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite gold-ring" />
+                  </div>
+                  <div class="flex items-end">
+                    <button onclick="saveRules(true)" class="w-full gold-gradient text-[#16181C] font-bold text-sm py-2 rounded-xl hover:brightness-105 transition-all">
+                      Salvar Regras e Mensagem
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mockup ao vivo da tela de bloqueio -->
+            <div class="lg:col-span-5 flex flex-col items-center justify-center bg-slatecard border border-slateborder rounded-2xl p-6">
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-gold-light mb-4">Pré-visualização em Tempo Real</p>
+              <div class="w-[260px] h-[510px] rounded-[40px] border-[6px] border-[#323741] bg-gradient-to-b from-[#16181C] via-[#1C1F26] to-[#111317] shadow-2xl p-5 flex flex-col justify-between relative overflow-hidden">
+                <!-- Ilha Dinâmica -->
+                <div class="w-24 h-6 rounded-full bg-black mx-auto mb-2"></div>
+                <!-- Conteúdo Bloqueado -->
+                <div class="flex-1 flex flex-col items-center justify-center text-center px-2">
+                  <div class="w-14 h-14 rounded-2xl bg-gold/15 border border-gold/50 flex items-center justify-center text-gold mb-4">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                  </div>
+                  <p class="text-xs font-extrabold tracking-widest uppercase gold-text">USELOC MDM</p>
+                  <h3 class="text-base font-bold text-offwhite mt-1.5">Aparelho Bloqueado</h3>
+                  <p id="previewLockMsg" class="text-[11px] text-mutedgray leading-relaxed mt-3"></p>
+                  <div class="mt-5 w-full rounded-xl bg-obsidian/90 border border-gold/30 py-2.5 px-3">
+                    <p class="text-[10px] uppercase tracking-wider text-mutedgray">Regularização / Suporte</p>
+                    <p id="previewLockPhone" class="text-xs font-bold text-gold-light mt-0.5 font-mono"></p>
+                  </div>
+                </div>
+                <!-- Barra inferior -->
+                <div class="w-24 h-1 rounded-full bg-slateborder mx-auto mt-3"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- ABA 4: LOG DE AUDITORIA                                         -->
+        <!-- =============================================================== -->
+        <section id="view-audit" class="app-view hidden space-y-5 animate-view">
+          <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <select id="auditTypeFilter" onchange="renderAudit()" class="bg-obsidian border border-slateborder rounded-xl px-3.5 py-2 text-xs font-medium text-offwhite gold-ring">
+                <option value="all">Todas as ações</option>
+                <option value="BLOQUEIO">Bloqueios</option>
+                <option value="DESBLOQUEIO">Desbloqueios</option>
+                <option value="CADASTRO">Cadastros</option>
+                <option value="MENSAGEM">Mensagens na Tela</option>
+                <option value="LOTE">Ações em Lote</option>
+                <option value="REGRAS">Edição de Regras</option>
+                <option value="SISTEMA">Sistema / MDM</option>
+              </select>
+              <span id="auditCountLabel" class="text-xs text-mutedgray">0 registros</span>
+            </div>
+            <button onclick="exportAuditCsv()" class="px-4 py-2 rounded-xl border border-gold/50 bg-gold/10 hover:bg-gold/20 text-gold-light text-xs font-semibold transition-colors flex items-center gap-1.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+              <span>Exportar CSV</span>
+            </button>
+          </div>
+
+          <div class="bg-slatecard border border-slateborder rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[760px]">
+                <thead>
+                  <tr class="bg-[#191C21] border-b border-slateborder text-[11px] font-semibold uppercase tracking-wider text-mutedgray">
+                    <th class="py-3 px-5">Data / Hora</th>
+                    <th class="py-3 px-4">Tipo</th>
+                    <th class="py-3 px-4">Operador</th>
+                    <th class="py-3 px-4">Alvo</th>
+                    <th class="py-3 px-5">Descrição</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody" class="divide-y divide-slateborder/70 text-xs sm:text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- ABA 5: API & INTEGRAÇÕES                                        -->
+        <!-- =============================================================== -->
+        <section id="view-api" class="app-view hidden space-y-6 animate-view">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- NanoMDM -->
+            <div class="bg-slatecard border border-slateborder rounded-2xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-bold text-offwhite">Servidor NanoMDM</h2>
+                  <p class="text-xs text-mutedgray">Configuração visual (modo demonstração)</p>
+                </div>
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">APNs Pendente</span>
+              </div>
+
+              <div class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-mutedgray font-semibold mb-1">URL do Servidor NanoMDM</label>
+                  <input type="text" value="https://mdm.useloc.api.br" readonly class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-gold-light" />
+                </div>
+                <div>
+                  <label class="block text-mutedgray font-semibold mb-1">Chave de API (Mascarada)</label>
+                  <input type="password" value="useloc_demo_key_hidden_0000" readonly class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-offwhite" />
+                </div>
+                <div class="p-3.5 rounded-xl bg-obsidian border border-amber-500/30 text-amber-200/90 leading-relaxed">
+                  <strong>Certificado APNs da Apple:</strong> Aguardando aprovação / Configuração pendente do par <code>push.pem</code> e <code>push.key</code> em <code>/v1/pushcert</code>.
+                </div>
+              </div>
+            </div>
+
+            <!-- Asaas Webhook -->
+            <div class="bg-slatecard border border-slateborder rounded-2xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-bold text-offwhite">Gateway Asaas (Webhook)</h2>
+                  <p class="text-xs text-mutedgray">Baixa financeira e desbloqueio automático</p>
+                </div>
+                <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">Simulado Ativo</span>
+              </div>
+
+              <div class="space-y-3 text-xs">
+                <div>
+                  <label class="block text-mutedgray font-semibold mb-1">URL do Webhook de Pagamento</label>
+                  <input type="text" value="https://useloc.api.br/webhooks/asaas/payment" readonly class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-offwhite" />
+                </div>
+                <div>
+                  <label class="block text-mutedgray font-semibold mb-1">Eventos Escutados</label>
+                  <div class="flex flex-wrap gap-1.5 mt-1">
+                    <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-slateborder font-mono text-[11px] text-emerald-300">PAYMENT_RECEIVED</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-slateborder font-mono text-[11px] text-emerald-300">PAYMENT_CONFIRMED</span>
+                    <span class="px-2.5 py-1 rounded-lg bg-obsidian border border-slateborder font-mono text-[11px] text-red-300">PAYMENT_OVERDUE</span>
+                  </div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-obsidian border border-slateborder text-mutedgray leading-relaxed">
+                  Nenhuma chave ou credencial real está exposta neste arquivo. Todas as operações de bloqueio e desbloqueio são simuladas localmente no navegador.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ações de Dados -->
+          <div class="bg-slatecard border border-slateborder rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-bold text-offwhite">Backup &amp; Manutenção da Demonstração</h3>
+              <p class="text-xs text-mutedgray mt-0.5">Exporte os dados da frota em JSON ou restaure os 14 aparelhos iniciais.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button onclick="exportFleetJson()" class="px-4 py-2.5 rounded-xl border border-gold/50 bg-gold/10 hover:bg-gold/20 text-gold-light text-xs font-semibold transition-colors">
+                Exportar Frota (JSON)
+              </button>
+              <button onclick="resetDemoData()" class="px-4 py-2.5 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-semibold transition-colors">
+                Resetar Dados de Demonstração
+              </button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- DRAWER LATERAL: DETALHES DO APARELHO                                  -->
+  <!-- ===================================================================== -->
+  <div id="deviceDrawerOverlay" class="fixed inset-0 z-50 hidden bg-black/65 backdrop-blur-[2px] justify-end" onclick="if(event.target===this) closeDeviceDrawer()">
+    <div id="deviceDrawerPanel" class="w-full max-w-lg bg-[#1B1E24] border-l border-slateborder h-full overflow-y-auto shadow-2xl animate-drawer flex flex-col"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CONFIRMAÇÃO DE BLOQUEIO (INDIVIDUAL / LOTE)                    -->
+  <!-- ===================================================================== -->
+  <div id="lockModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/70 backdrop-blur-[2px] p-4">
+    <div class="bg-slatecard border border-gold/40 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-view">
+      <div class="px-6 py-4 border-b border-slateborder flex items-center justify-between bg-[#191C21]">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          </div>
+          <div>
+            <h3 id="lockModalTitle" class="text-sm font-bold text-offwhite">Confirmar Bloqueio Remoto</h3>
+            <p class="text-[11px] text-mutedgray">Comando simulado: <code>DeviceLock / Lost Mode</code></p>
+          </div>
+        </div>
+        <button onclick="closeLockModal()" class="p-1.5 rounded-lg text-mutedgray hover:text-offwhite hover:bg-slatehover">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 text-sm">
+        <div class="p-3.5 rounded-xl bg-obsidian border border-slateborder">
+          <p class="text-[11px] uppercase tracking-wider text-mutedgray font-semibold mb-1.5">Aparelho(s) alvo</p>
+          <div id="lockModalTargets" class="text-xs text-offwhite space-y-1 max-h-28 overflow-y-auto"></div>
+        </div>
+        <div>
+          <label for="lockModalReason" class="block text-xs font-semibold text-mutedgray mb-1">Motivo do bloqueio</label>
+          <select id="lockModalReason" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite gold-ring">
+            <option value="Inadimplência D+2 útil">Inadimplência D+2 útil</option>
+            <option value="Extravio / Perda / Furto">Extravio / Perda / Furto</option>
+            <option value="Manutenção / Contrato">Manutenção / Contrato</option>
+          </select>
+        </div>
+        <div>
+          <label for="lockModalMsg" class="block text-xs font-semibold text-mutedgray mb-1">Mensagem na tela bloqueada</label>
+          <textarea id="lockModalMsg" rows="3" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite gold-ring"></textarea>
+        </div>
+        <div>
+          <label for="lockModalPhone" class="block text-xs font-semibold text-mutedgray mb-1">Telefone de suporte</label>
+          <input id="lockModalPhone" type="text" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-sm text-offwhite gold-ring" />
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t border-slateborder flex items-center justify-end gap-2.5 bg-[#191C21]">
+        <button onclick="closeLockModal()" class="px-4 py-2 rounded-xl border border-slateborder text-xs font-semibold text-mutedgray hover:text-offwhite hover:bg-slatehover">Cancelar</button>
+        <button onclick="confirmLockAction()" class="gold-gradient text-[#16181C] font-bold text-xs px-5 py-2 rounded-xl hover:brightness-105 transition-all">Confirmar Bloqueio</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: NOVO APARELHO                                                  -->
+  <!-- ===================================================================== -->
+  <div id="newDeviceModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-black/70 backdrop-blur-[2px] p-4">
+    <div class="bg-slatecard border border-gold/40 rounded-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto shadow-2xl animate-view">
+      <div class="px-6 py-4 border-b border-slateborder flex items-center justify-between bg-[#191C21]">
+        <div>
+          <h3 class="text-base font-bold text-offwhite">Cadastrar Novo Aparelho</h3>
+          <p class="text-xs text-mutedgray">Adiciona imediatamente na frota e recalcula os KPIs.</p>
+        </div>
+        <button onclick="closeNewDeviceModal()" class="p-1.5 rounded-lg text-mutedgray hover:text-offwhite hover:bg-slatehover">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="newDeviceForm" onsubmit="handleCreateDevice(event)" class="p-6 space-y-4 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Nome do Cliente (fictício)</label>
+            <input id="ndClient" required type="text" placeholder="Ex.: Cliente Exemplo 15" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">CPF Mascarado</label>
+            <input id="ndCpf" required type="text" value="***.451.890-**" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Plataforma</label>
+            <select id="ndPlatform" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring">
+              <option value="iOS">iOS (NanoMDM)</option>
+              <option value="Android">Android</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Modelo do Aparelho</label>
+            <input id="ndModel" required type="text" placeholder="Ex.: iPhone 15 Pro 256GB" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">IMEI</label>
+            <input id="ndImei" required type="text" placeholder="358910042817392" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Nº de Série</label>
+            <input id="ndSerial" required type="text" placeholder="F2L9X4A2Q8" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder font-mono text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Valor Mensal (R$)</label>
+            <input id="ndMonthly" required type="number" step="0.01" min="1" value="399.90" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Caução (R$)</label>
+            <input id="ndDeposit" required type="number" step="0.01" min="0" value="800.00" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Parcelas</label>
+            <input id="ndParcels" required type="number" min="1" max="36" value="12" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-mutedgray mb-1">Dias úteis de atraso</label>
+            <input id="ndDaysLate" required type="number" min="0" max="90" value="0" class="w-full px-3.5 py-2.5 rounded-xl bg-obsidian border border-slateborder text-offwhite gold-ring" />
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slateborder flex items-center justify-end gap-2.5">
+          <button type="button" onclick="closeNewDeviceModal()" class="px-4 py-2 rounded-xl border border-slateborder text-xs font-semibold text-mutedgray hover:text-offwhite hover:bg-slatehover">Cancelar</button>
+          <button type="submit" class="gold-gradient text-[#16181C] font-bold text-xs px-5 py-2 rounded-xl hover:brightness-105 transition-all">Cadastrar Aparelho</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Container de Toasts -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // DADOS INICIAIS FICTÍCIOS & PERSISTÊNCIA (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'useloc_mdm_gold_gray_v1';
+
+    function buildDefaultState() {
+      const devices = [
+        { id: 'd1', client: 'Cliente Alfa 01', cpf: '***.112.408-**', model: 'iPhone 15 Pro 256GB', platform: 'iOS', osVersion: 'iOS 18.2', imei: '354820119048841', serial: 'F2L9X4A2Q1', udid: '00008130-001A4C2E01', supervised: true, battery: 97, lastCheckin: 'há 4 min', parcelCur: 3, parcelTot: 12, monthly: 499.90, deposit: 1000, dueDate: '15/12/2026', daysLate: 2, status: 'Desbloqueado', asaasStatus: 'Vencido', history: [{ time: '17/12 10:02', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Check-in de rotina' }] },
+        { id: 'd2', client: 'Cliente Beta 02', cpf: '***.238.914-**', model: 'iPhone 14 128GB', platform: 'iOS', osVersion: 'iOS 18.1', imei: '359110248814419', serial: 'G6T8K2M9P3', udid: '00008110-000B3D1F02', supervised: true, battery: 88, lastCheckin: 'há 12 min', parcelCur: 5, parcelTot: 12, monthly: 369.90, deposit: 700, dueDate: '14/12/2026', daysLate: 3, status: 'Desbloqueado', asaasStatus: 'Vencido', history: [{ time: '17/12 09:40', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Bateria 88%' }] },
+        { id: 'd3', client: 'Cliente Gama 03', cpf: '***.304.772-**', model: 'iPhone 13 128GB', platform: 'iOS', osVersion: 'iOS 17.7', imei: '352904183327320', serial: 'H4P1N7W5V8', udid: '00008110-000E7A9C03', supervised: true, battery: 83, lastCheckin: 'há 1 h', parcelCur: 7, parcelTot: 12, monthly: 319.90, deposit: 600, dueDate: '11/12/2026', daysLate: 5, status: 'Bloqueado', asaasStatus: 'Vencido', history: [{ time: '15/12 14:18', cmd: 'DeviceLock', status: 'Acknowledged', note: 'Inadimplência D+2 útil' }] },
+        { id: 'd4', client: 'Cliente Delta 04', cpf: '***.419.520-**', model: 'iPhone 16 128GB', platform: 'iOS', osVersion: 'iOS 18.2', imei: '358442019941092', serial: 'J9R3C5Z8L2', udid: '00008140-001F2B4D04', supervised: true, battery: 100, lastCheckin: 'há 2 min', parcelCur: 2, parcelTot: 18, monthly: 549.90, deposit: 1200, dueDate: '20/12/2026', daysLate: 0, status: 'Desbloqueado', asaasStatus: 'Confirmado', history: [{ time: '17/12 14:00', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Status OK' }] },
+        { id: 'd5', client: 'Cliente Épsilon 05', cpf: '***.582.103-**', model: 'Galaxy A55 5G 256GB', platform: 'Android', osVersion: 'Android 14', imei: '351092847756612', serial: 'R5CW40K9D1', udid: 'AND-005-98B4A1', supervised: true, battery: 91, lastCheckin: 'há 19 min', parcelCur: 4, parcelTot: 12, monthly: 249.90, deposit: 500, dueDate: '16/12/2026', daysLate: 1, status: 'Desbloqueado', asaasStatus: 'Vencido', history: [{ time: '16/12 18:11', cmd: 'SendMessage', status: 'Sent', note: 'Lembrete D+1 enviado' }] },
+        { id: 'd6', client: 'Cliente Zeta 06', cpf: '***.690.341-**', model: 'iPhone 15 128GB', platform: 'iOS', osVersion: 'iOS 18.2', imei: '357331094412945', serial: 'L7V2F9B4N1', udid: '00008120-000C8D2E06', supervised: true, battery: 95, lastCheckin: 'há 7 min', parcelCur: 4, parcelTot: 12, monthly: 449.90, deposit: 900, dueDate: '22/12/2026', daysLate: 0, status: 'Desbloqueado', asaasStatus: 'Confirmado', history: [{ time: '17/12 11:30', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Supervisionado ativo' }] },
+        { id: 'd7', client: 'Cliente Eta 07', cpf: '***.721.884-**', model: 'iPhone 14 Pro 256GB', platform: 'iOS', osVersion: 'iOS 18.1', imei: '354182736605501', serial: 'M5Q8T1H6R4', udid: '00008120-001D4E5F07', supervised: true, battery: 86, lastCheckin: 'há 25 min', parcelCur: 6, parcelTot: 12, monthly: 429.90, deposit: 850, dueDate: '13/12/2026', daysLate: 4, status: 'Bloqueado', asaasStatus: 'Vencido', history: [{ time: '16/12 09:15', cmd: 'DeviceLock', status: 'Acknowledged', note: 'Bloqueio D+2 útil' }] },
+        { id: 'd8', client: 'Cliente Teta 08', cpf: '***.835.091-**', model: 'Redmi Note 14 256GB', platform: 'Android', osVersion: 'Android 14', imei: '356091825533387', serial: 'XM94827K1P', udid: 'AND-008-72C3F0', supervised: true, battery: 79, lastCheckin: 'há 41 min', parcelCur: 2, parcelTot: 12, monthly: 189.90, deposit: 400, dueDate: '15/12/2026', daysLate: 2, status: 'Desbloqueado', asaasStatus: 'Vencido', history: [{ time: '17/12 08:20', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Online em 4G' }] },
+        { id: 'd9', client: 'Cliente Iota 09', cpf: '***.904.612-**', model: 'iPhone 13 256GB', platform: 'iOS', osVersion: 'iOS 18.0', imei: '352847190029024', serial: 'P8B4L6C2D5', udid: '00008110-000A1B2C09', supervised: true, battery: 84, lastCheckin: 'há 16 min', parcelCur: 9, parcelTot: 12, monthly: 349.90, deposit: 650, dueDate: '25/12/2026', daysLate: 0, status: 'Desbloqueado', asaasStatus: 'Confirmado', history: [{ time: '17/12 12:15', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Adimplente' }] },
+        { id: 'd10', client: 'Cliente Capa 10', cpf: '***.147.258-**', model: 'iPhone 15 Pro 512GB', platform: 'iOS', osVersion: 'iOS 18.2', imei: '355129047717718', serial: 'Q1Y5G9V3F7', udid: '00008130-002A5C8D10', supervised: true, battery: 93, lastCheckin: 'há 2 h', parcelCur: 4, parcelTot: 18, monthly: 579.90, deposit: 1300, dueDate: '10/12/2026', daysLate: 6, status: 'Bloqueado', asaasStatus: 'Vencido', history: [{ time: '14/12 16:40', cmd: 'DeviceLock', status: 'Acknowledged', note: 'Inadimplência D+2 útil' }] },
+        { id: 'd11', client: 'Cliente Lambda 11', cpf: '***.258.369-**', model: 'Galaxy A55 5G 128GB', platform: 'Android', osVersion: 'Android 14', imei: '359821048826230', serial: 'R5CW41M2X9', udid: 'AND-011-44D1E9', supervised: false, battery: 99, lastCheckin: 'Aguardando', parcelCur: 1, parcelTot: 12, monthly: 229.90, deposit: 450, dueDate: '28/12/2026', daysLate: 0, status: 'Pendente', asaasStatus: 'Pendente', history: [{ time: '17/12 15:05', cmd: 'DeviceInformation', status: 'Pending', note: 'Aguardando provisionamento' }] },
+        { id: 'd12', client: 'Cliente Mu 12', cpf: '***.369.147-**', model: 'iPhone 14 256GB', platform: 'iOS', osVersion: 'iOS 18.1', imei: '353901284454155', serial: 'S4K2T8N7W1', udid: '00008110-000F9E1A12', supervised: true, battery: 90, lastCheckin: 'há 9 min', parcelCur: 8, parcelTot: 12, monthly: 399.90, deposit: 750, dueDate: '21/12/2026', daysLate: 0, status: 'Desbloqueado', asaasStatus: 'Confirmado', history: [{ time: '17/12 13:50', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Check-in OK' }] },
+        { id: 'd13', client: 'Cliente Nu 13', cpf: '***.482.715-**', model: 'iPhone 16 256GB', platform: 'iOS', osVersion: 'iOS 18.2', imei: '356612093341208', serial: 'T7P3W9M4K2', udid: '00008140-003B7D1F13', supervised: true, battery: 98, lastCheckin: 'Aguardando', parcelCur: 1, parcelTot: 18, monthly: 589.90, deposit: 1400, dueDate: '29/12/2026', daysLate: 0, status: 'Pendente', asaasStatus: 'Pendente', history: [{ time: '17/12 15:52', cmd: 'DeviceInformation', status: 'Pending', note: 'Perfil MDM pendente' }] },
+        { id: 'd14', client: 'Cliente Ômega 14', cpf: '***.593.826-**', model: 'Redmi Note 14 128GB', platform: 'Android', osVersion: 'Android 14', imei: '357723104489012', serial: 'XM88310Z4L', udid: 'AND-014-66E2A8', supervised: true, battery: 74, lastCheckin: 'há 34 min', parcelCur: 5, parcelTot: 12, monthly: 179.90, deposit: 350, dueDate: '16/12/2026', daysLate: 1, status: 'Desbloqueado', asaasStatus: 'Vencido', history: [{ time: '17/12 07:45', cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Em uso normal' }] }
+      ];
+
+      return {
+        devices,
+        rules: {
+          d0: true,
+          d1: true,
+          d2Lock: true,
+          autoUnlock: true,
+          lockMessage: 'Este aparelho pertence à Useloc até a quitação integral do contrato. Para regularizar sua parcela via Pix e liberar o uso imediatamente, entre em contato com nosso suporte.',
+          supportPhone: '(99) 98493-2601'
+        },
+        commandQueue: [
+          { id: 'cmd-101', time: '17/12/2026 15:52', command: 'DeviceInformation', target: 'iPhone 16 256GB (T7P3W9M4K2)', detail: 'Coleta de dados MDM inicial', status: 'Pending' },
+          { id: 'cmd-102', time: '17/12/2026 15:05', command: 'DeviceInformation', target: 'Galaxy A55 5G (R5CW41M2X9)', detail: 'Provisionamento inicial', status: 'Pending' },
+          { id: 'cmd-103', time: '16/12/2026 09:15', command: 'DeviceLock', target: 'iPhone 14 Pro 256GB (M5Q8T1H6R4)', detail: 'Inadimplência D+2 útil', status: 'Acknowledged' },
+          { id: 'cmd-104', time: '15/12/2026 14:18', command: 'DeviceLock', target: 'iPhone 13 128GB (H4P1N7W5V8)', detail: 'Inadimplência D+2 útil', status: 'Acknowledged' },
+          { id: 'cmd-105', time: '16/12/2026 18:11', command: 'SendMessage', target: 'Galaxy A55 5G (R5CW40K9D1)', detail: 'Lembrete amigável D+1', status: 'Sent' }
+        ],
+        auditLog: [
+          { time: '17/12/2026 15:52', type: 'SISTEMA', operator: 'AutoMDM', target: 'T7P3W9M4K2', desc: 'Dispositivo iPhone 16 256GB adicionado como Pendente de check-in.' },
+          { time: '16/12/2026 09:15', type: 'BLOQUEIO', operator: 'Operador MDM', target: 'M5Q8T1H6R4', desc: 'Comando DeviceLock enviado para Cliente Eta 07 (Inadimplência D+2 útil).' },
+          { time: '15/12/2026 14:18', type: 'BLOQUEIO', operator: 'Operador MDM', target: 'H4P1N7W5V8', desc: 'Comando DeviceLock enviado para Cliente Gama 03 (Inadimplência D+2 útil).' },
+          { time: '14/12/2026 16:40', type: 'BLOQUEIO', operator: 'Operador MDM', target: 'Q1Y5G9V3F7', desc: 'Comando DeviceLock enviado para Cliente Capa 10 (Inadimplência D+2 útil).' }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let currentView = 'fleet';
+    let statusFilter = 'all';
+    let selectedIds = new Set();
+    let pendingLockTargetIds = [];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return buildDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // UTILITÁRIOS
+    // =========================================================================
+    const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    function nowStamp() {
+      const d = new Date();
+      return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addAudit(type, target, desc, operator = 'Operador MDM') {
+      state.auditLog.unshift({ time: nowStamp(), type, operator, target, desc });
+      if (state.auditLog.length > 200) state.auditLog.pop();
+    }
+
+    function enqueueCmd(command, targetLabel, detail, status = 'Pending') {
+      state.commandQueue.unshift({
+        id: 'cmd-' + Math.floor(1000 + Math.random() * 9000),
+        time: nowStamp(),
+        command,
+        target: targetLabel,
+        detail,
+        status
+      });
+      if (state.commandQueue.length > 100) state.commandQueue.pop();
+    }
+
+    function showToast(message, tone = 'gold') {
+      const container = document.getElementById('toastContainer');
+      const tones = {
+        gold: 'bg-[#242119] border-gold/60 text-gold-light',
+        success: 'bg-[#17261F] border-emerald-500/50 text-emerald-300',
+        danger: 'bg-[#29181A] border-red-500/50 text-red-300',
+        info: 'bg-slatecard border-slateborder text-offwhite'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto animate-toast border rounded-xl px-4 py-3 shadow-2xl text-xs font-semibold flex items-center gap-2.5 ${tones[tone] || tones.gold}`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-current shrink-0"></span><span class="flex-1">${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3300);
+    }
+
+    function statusBadgeHtml(status) {
+      if (status === 'Bloqueado') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-300 border border-red-500/35"><span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Bloqueado</span>`;
+      }
+      if (status === 'Pendente') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/35"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>Pendente</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Desbloqueado</span>`;
+    }
+
+    function cmdStatusBadge(status) {
+      const map = {
+        Acknowledged: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+        Pending: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        NotNow: 'bg-slatehover text-slate-300 border-slateborder',
+        Sent: 'bg-sky-500/15 text-sky-300 border-sky-500/35'
+      };
+      return `<span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold border ${map[status] || map.Sent}">${status}</span>`;
+    }
+
+    // =========================================================================
+    // NAVEGAÇÃO
+    // =========================================================================
+    const viewTitles = {
+      fleet: ['Visão Geral & Frota', 'Gestão de aparelhos, bloqueio remoto e controle D+2'],
+      control: ['Bloqueio / Desbloqueio', 'Console de ação rápida e fila de comandos NanoMDM'],
+      rules: ['Regras D+2 & Cobrança', 'Automação de inadimplência e pré-visualização da tela de bloqueio'],
+      audit: ['Log de Auditoria', 'Histórico cronológico de comandos, cadastros e alterações'],
+      api: ['API & Integrações', 'Endpoints NanoMDM, certificado APNs e webhook Asaas']
+    };
+
+    function switchView(view) {
+      currentView = view;
+      document.querySelectorAll('.app-view').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.getAttribute('data-nav') === view;
+        btn.className = `nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+          active
+            ? 'bg-gold/15 text-gold-light border border-gold/40'
+            : 'text-mutedgray hover:bg-slatehover hover:text-offwhite border border-transparent'
+        }`;
+      });
+
+      document.getElementById('pageTitle').textContent = viewTitles[view][0];
+      document.getElementById('pageSubtitle').textContent = viewTitles[view][1];
+      toggleSidebar(false);
+
+      if (view === 'fleet') renderFleet();
+      if (view === 'control') { renderQuickControl(); renderCommandQueue(); }
+      if (view === 'rules') loadRulesToForm();
+      if (view === 'audit') renderAudit();
+    }
+
+    function toggleSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
+      document.getElementById('sidebarOverlay').classList.toggle('hidden', !open);
+    }
+
+    function handleGlobalSearch(val) {
+      if (currentView !== 'fleet') switchView('fleet');
+      renderFleet();
+    }
+
+    // =========================================================================
+    // VISÃO GERAL & FROTA
+    // =========================================================================
+    function updateSidebarBadges() {
+      document.getElementById('navBadgeTotal').textContent = state.devices.length;
+      document.getElementById('navBadgePendingCmd').textContent = state.commandQueue.filter(c => c.status === 'Pending').length;
+      document.getElementById('navBadgeAudit').textContent = state.auditLog.length;
+    }
+
+    function renderKpisAndChart() {
+      const total = state.devices.length;
+      const unlocked = state.devices.filter(d => d.status === 'Desbloqueado').length;
+      const locked = state.devices.filter(d => d.status === 'Bloqueado').length;
+      const pending = state.devices.filter(d => d.status === 'Pendente').length;
+      const overdueD2 = state.devices.filter(d => d.daysLate >= 2 && d.status !== 'Bloqueado').length;
+      const onTime = state.devices.filter(d => d.daysLate === 0 && d.status === 'Desbloqueado').length;
+      const lateUnlocked = state.devices.filter(d => d.daysLate > 0 && d.status === 'Desbloqueado').length;
+
+      const iosCount = state.devices.filter(d => d.platform === 'iOS').length;
+      const androidCount = total - iosCount;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiTotalSub').textContent = `${iosCount} iOS · ${androidCount} Android`;
+      document.getElementById('kpiUnlocked').textContent = unlocked;
+      document.getElementById('kpiLocked').textContent = locked;
+      document.getElementById('kpiOverdueD2').textContent = overdueD2;
+      document.getElementById('donutCenterVal').textContent = total;
+
+      // Mini Donut SVG
+      const segments = [
+        { label: 'Em dia', val: onTime, color: '#34D399' },
+        { label: 'Atraso', val: lateUnlocked, color: '#D4AF37' },
+        { label: 'Bloqueados', val: locked, color: '#F87171' },
+        { label: 'Pendente', val: pending, color: '#9CA3AF' }
+      ];
+      const radius = 38;
+      const circumference = 2 * Math.PI * radius;
+      let offset = 0;
+      const svg = document.getElementById('fleetDonutSvg');
+      let paths = `<circle cx="50" cy="50" r="${radius}" fill="none" stroke="#323741" stroke-width="11"/>`;
+      segments.forEach(s => {
+        if (s.val <= 0 || total === 0) return;
+        const len = (s.val / total) * circumference;
+        paths += `<circle cx="50" cy="50" r="${radius}" fill="none" stroke="${s.color}" stroke-width="11" stroke-dasharray="${len} ${circumference}" stroke-dashoffset="${-offset}"/>`;
+        offset += len;
+      });
+      svg.innerHTML = paths;
+
+      document.getElementById('donutLegend').innerHTML = segments.map(s => `
+        <div class="flex items-center justify-between gap-2">
+          <span class="flex items-center gap-1.5 text-mutedgray truncate">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${s.color}"></span>${s.label}
+          </span>
+          <strong class="text-offwhite">${s.val}</strong>
+        </div>
+      `).join('');
+
+      updateSidebarBadges();
+    }
+
+    function renderFilterChips() {
+      const chips = [
+        { id: 'all', label: 'Todos' },
+        { id: 'Desbloqueado', label: 'Desbloqueados' },
+        { id: 'Bloqueado', label: 'Bloqueados' },
+        { id: 'd2', label: 'Atraso 2+ dias úteis' },
+        { id: 'ontime', label: 'Em dia' },
+        { id: 'Pendente', label: 'Pendente' }
+      ];
+      document.getElementById('statusFilterChips').innerHTML = chips.map(c => {
+        const active = statusFilter === c.id;
+        return `<button onclick="statusFilter='${c.id}'; renderFleet()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+          active
+            ? 'gold-gradient text-[#16181C] border-transparent shadow-sm'
+            : 'bg-obsidian text-mutedgray border-slateborder hover:text-offwhite hover:border-gold/40'
+        }">${c.label}</button>`;
+      }).join('');
+    }
+
+    function getFilteredDevices() {
+      const q = (document.getElementById('globalSearch')?.value || '').toLowerCase().trim();
+      const plat = document.getElementById('platformFilter')?.value || 'all';
+      return state.devices.filter(d => {
+        const matchPlat = plat === 'all' || d.platform === plat;
+        let matchStatus = true;
+        if (statusFilter === 'Desbloqueado') matchStatus = d.status === 'Desbloqueado';
+        else if (statusFilter === 'Bloqueado') matchStatus = d.status === 'Bloqueado';
+        else if (statusFilter === 'Pendente') matchStatus = d.status === 'Pendente';
+        else if (statusFilter === 'd2') matchStatus = d.daysLate >= 2;
+        else if (statusFilter === 'ontime') matchStatus = d.daysLate === 0 && d.status === 'Desbloqueado';
+
+        const matchQ = !q || d.client.toLowerCase().includes(q) || d.model.toLowerCase().includes(q) || d.imei.includes(q) || d.serial.toLowerCase().includes(q);
+        return matchPlat && matchStatus && matchQ;
+      });
+    }
+
+    function updateBulkBar() {
+      const bar = document.getElementById('bulkBar');
+      if (selectedIds.size > 0) {
+        bar.classList.remove('hidden');
+        bar.classList.add('flex');
+        document.getElementById('bulkCount').textContent = selectedIds.size;
+      } else {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+      }
+    }
+
+    function toggleSelectDevice(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      updateBulkBar();
+    }
+
+    function toggleSelectAll(checked) {
+      const list = getFilteredDevices();
+      if (checked) list.forEach(d => selectedIds.add(d.id));
+      else list.forEach(d => selectedIds.delete(d.id));
+      renderFleet();
+    }
+
+    function clearSelection() {
+      selectedIds.clear();
+      const checkAll = document.getElementById('selectAllCheck');
+      if (checkAll) checkAll.checked = false;
+      renderFleet();
+    }
+
+    function renderFleet() {
+      renderKpisAndChart();
+      renderFilterChips();
+      updateBulkBar();
+
+      const list = getFilteredDevices();
+      const tbody = document.getElementById('fleetTableBody');
+      const mobile = document.getElementById('fleetMobileCards');
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-sm text-mutedgray">Nenhum aparelho encontrado com os filtros atuais.</td></tr>`;
+        mobile.innerHTML = `<div class="bg-slatecard border border-slateborder rounded-2xl p-6 text-center text-sm text-mutedgray">Nenhum aparelho encontrado.</div>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(d => {
+        const isLocked = d.status === 'Bloqueado';
+        const checked = selectedIds.has(d.id);
+        return `
+          <tr class="hover:bg-slatehover/70 transition-colors cursor-pointer ${checked ? 'bg-gold/5' : ''}" onclick="openDeviceDrawer('${d.id}')">
+            <td class="py-3.5 px-4" onclick="event.stopPropagation()">
+              <input type="checkbox" class="gold-check" ${checked ? 'checked' : ''} onchange="toggleSelectDevice('${d.id}', this.checked)" />
+            </td>
+            <td class="py-3.5 px-3">
+              <p class="font-semibold text-offwhite">${d.client}</p>
+              <p class="text-[11px] font-mono text-mutedgray">${d.cpf}</p>
+            </td>
+            <td class="py-3.5 px-3">
+              <p class="font-medium text-offwhite">${d.model}</p>
+              <p class="text-[11px] ${d.platform === 'iOS' ? 'text-gold-light' : 'text-sky-300'}">${d.platform === 'iOS' ? 'iOS · NanoMDM' : 'Android'}</p>
+            </td>
+            <td class="py-3.5 px-3 font-mono text-xs">
+              <p class="text-offwhite/90">${d.imei}</p>
+              <p class="text-mutedgray">${d.serial}</p>
+            </td>
+            <td class="py-3.5 px-3 text-xs">
+              <p class="text-offwhite font-medium">${d.battery}% <span class="text-mutedgray font-normal">bateria</span></p>
+              <p class="text-mutedgray">${d.lastCheckin}</p>
+            </td>
+            <td class="py-3.5 px-3 text-xs">
+              <p class="text-offwhite font-semibold">${brl(d.monthly)} <span class="text-mutedgray font-normal">(${d.parcelCur}/${d.parcelTot})</span></p>
+              <p class="text-mutedgray">Caução: ${brl(d.deposit)} ${d.daysLate > 0 ? `· <span class="font-bold ${d.daysLate >= 2 ? 'text-red-400' : 'text-amber-400'}">D+${d.daysLate}</span>` : '· <span class="text-emerald-400">Em dia</span>'}</p>
+            </td>
+            <td class="py-3.5 px-3">${statusBadgeHtml(d.status)}</td>
+            <td class="py-3.5 px-4 text-right" onclick="event.stopPropagation()">
+              <div class="inline-flex items-center gap-1.5">
+                ${isLocked
+                  ? `<button onclick="unlockDevice('${d.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition-colors">Desbloquear</button>`
+                  : `<button onclick="openLockModal(['${d.id}'])" class="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-semibold transition-colors">Bloquear</button>`
+                }
+                <button onclick="openDeviceDrawer('${d.id}')" class="px-2.5 py-1.5 rounded-lg bg-obsidian hover:bg-slateborder border border-slateborder text-offwhite text-xs font-medium transition-colors">Detalhes</button>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+
+      // Mobile Cards
+      mobile.innerHTML = list.map(d => {
+        const isLocked = d.status === 'Bloqueado';
+        return `
+          <div class="bg-slatecard border border-slateborder rounded-2xl p-4 space-y-3" onclick="openDeviceDrawer('${d.id}')">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="font-bold text-offwhite text-sm">${d.client}</p>
+                <p class="text-xs text-mutedgray">${d.model} · <span class="${d.platform === 'iOS' ? 'text-gold-light' : 'text-sky-300'}">${d.platform}</span></p>
+              </div>
+              ${statusBadgeHtml(d.status)}
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-[11px] bg-obsidian rounded-xl p-3 border border-slateborder/80">
+              <div><span class="text-mutedgray block">IMEI</span><span class="font-mono text-offwhite">${d.imei}</span></div>
+              <div><span class="text-mutedgray block">Serial</span><span class="font-mono text-offwhite">${d.serial}</span></div>
+              <div><span class="text-mutedgray block">Mensalidade</span><span class="text-offwhite font-semibold">${brl(d.monthly)} (${d.parcelCur}/${d.parcelTot})</span></div>
+              <div><span class="text-mutedgray block">Atraso</span><span class="${d.daysLate >= 2 ? 'text-red-400 font-bold' : d.daysLate > 0 ? 'text-amber-400 font-bold' : 'text-emerald-400'}">${d.daysLate > 0 ? 'D+' + d.daysLate + ' útil' : 'Em dia'}</span></div>
+            </div>
+            <div class="flex items-center gap-2" onclick="event.stopPropagation()">
+              ${isLocked
+                ? `<button onclick="unlockDevice('${d.id}')" class="flex-1 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">Desbloquear</button>`
+                : `<button onclick="openLockModal(['${d.id}'])" class="flex-1 py-2 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-semibold">Bloquear</button>`
+              }
+              <button onclick="openDeviceDrawer('${d.id}')" class="flex-1 py-2 rounded-xl bg-obsidian border border-slateborder text-offwhite text-xs font-semibold">Detalhes</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // DRAWER DE DETALHES DO APARELHO
+    // =========================================================================
+    function openDeviceDrawer(id) {
+      const d = state.devices.find(x => x.id === id);
+      if (!d) return;
+      const isLocked = d.status === 'Bloqueado';
+
+      document.getElementById('deviceDrawerPanel').innerHTML = `
+        <div class="px-6 py-5 border-b border-slateborder flex items-start justify-between gap-3 bg-[#191C21]">
+          <div>
+            ${statusBadgeHtml(d.status)}
+            <h3 class="text-lg font-bold text-offwhite mt-2">${d.model}</h3>
+            <p class="text-xs text-mutedgray">${d.client} · ${d.cpf}</p>
+          </div>
+          <button onclick="closeDeviceDrawer()" class="p-2 rounded-xl text-mutedgray hover:text-offwhite hover:bg-slatehover">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="p-6 space-y-5 flex-1">
+          <!-- Botões Grandes de Comando Remoto -->
+          <div class="grid grid-cols-2 gap-2.5">
+            ${isLocked
+              ? `<button onclick="unlockDevice('${d.id}')" class="col-span-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition-colors">Desbloquear Aparelho</button>`
+              : `<button onclick="openLockModal(['${d.id}'])" class="col-span-2 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold transition-colors">Bloquear Agora (DeviceLock)</button>`
+            }
+            <button onclick="sendQuickCommand('${d.id}', 'SendMessage')" class="py-2 rounded-xl border border-gold/40 bg-gold/10 hover:bg-gold/20 text-gold-light text-xs font-semibold">Enviar Mensagem na Tela</button>
+            <button onclick="sendQuickCommand('${d.id}', 'DeviceInformation')" class="py-2 rounded-xl bg-obsidian hover:bg-slatehover border border-slateborder text-offwhite text-xs font-semibold">Atualizar Informações</button>
+            <button onclick="sendQuickCommand('${d.id}', 'APNsPush')" class="col-span-2 py-2 rounded-xl bg-obsidian hover:bg-slatehover border border-slateborder text-mutedgray hover:text-offwhite text-xs font-semibold">Forçar Check-in APNs</button>
+          </div>
+
+          <!-- Dados Técnicos -->
+          <div class="bg-obsidian border border-slateborder rounded-2xl p-4 space-y-2.5 text-xs">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-gold-light">Dados Técnicos (MDM)</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><span class="text-mutedgray block">IMEI</span><span class="font-mono text-offwhite">${d.imei}</span></div>
+              <div><span class="text-mutedgray block">Nº de Série</span><span class="font-mono text-offwhite">${d.serial}</span></div>
+              <div class="col-span-2"><span class="text-mutedgray block">UDID Simulado</span><span class="font-mono text-offwhite break-all">${d.udid}</span></div>
+              <div><span class="text-mutedgray block">Sistema Operacional</span><span class="text-offwhite">${d.osVersion}</span></div>
+              <div><span class="text-mutedgray block">Supervisionado / MDM</span><span class="${d.supervised ? 'text-emerald-400' : 'text-amber-400'} font-semibold">${d.supervised ? 'Ativo' : 'Pendente'}</span></div>
+              <div><span class="text-mutedgray block">Bateria</span><span class="text-offwhite font-semibold">${d.battery}%</span></div>
+              <div><span class="text-mutedgray block">Último Check-in</span><span class="text-offwhite">${d.lastCheckin}</span></div>
+            </div>
+          </div>
+
+          <!-- Dados do Contrato -->
+          <div class="bg-obsidian border border-slateborder rounded-2xl p-4 space-y-2.5 text-xs">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-gold-light">Contrato &amp; Asaas</h4>
+            <div class="grid grid-cols-2 gap-3">
+              <div><span class="text-mutedgray block">Parcela Atual</span><span class="text-offwhite font-semibold">${d.parcelCur}/${d.parcelTot}</span></div>
+              <div><span class="text-mutedgray block">Valor Mensal</span><span class="text-offwhite font-semibold">${brl(d.monthly)}</span></div>
+              <div><span class="text-mutedgray block">Caução</span><span class="text-offwhite">${brl(d.deposit)}</span></div>
+              <div><span class="text-mutedgray block">Vencimento</span><span class="text-offwhite">${d.dueDate}</span></div>
+              <div><span class="text-mutedgray block">Status Asaas</span><span class="${d.asaasStatus === 'Confirmado' ? 'text-emerald-400' : d.asaasStatus === 'Vencido' ? 'text-red-400' : 'text-amber-400'} font-semibold">${d.asaasStatus}</span></div>
+              <div><span class="text-mutedgray block">Atraso (útil)</span><span class="text-offwhite font-semibold">${d.daysLate > 0 ? 'D+' + d.daysLate : 'Em dia'}</span></div>
+            </div>
+          </div>
+
+          <!-- Histórico Individual -->
+          <div>
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-mutedgray mb-2">Histórico de Comandos</h4>
+            <div class="space-y-2">
+              ${(d.history || []).map(h => `
+                <div class="p-3 rounded-xl bg-obsidian border border-slateborder flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <p class="font-mono font-semibold text-offwhite">${h.cmd}</p>
+                    <p class="text-mutedgray mt-0.5">${h.note}</p>
+                  </div>
+                  <div class="text-right shrink-0">
+                    ${cmdStatusBadge(h.status)}
+                    <p class="text-[10px] text-mutedgray mt-1">${h.time}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const ov = document.getElementById('deviceDrawerOverlay');
+      ov.classList.remove('hidden');
+      ov.classList.add('flex');
+    }
+
+    function closeDeviceDrawer() {
+      const ov = document.getElementById('deviceDrawerOverlay');
+      ov.classList.add('hidden');
+      ov.classList.remove('flex');
+    }
+
+    // =========================================================================
+    // BLOQUEIO / DESBLOQUEIO (INDIVIDUAL, LOTE E COMANDOS)
+    // =========================================================================
+    function openLockModal(ids) {
+      pendingLockTargetIds = ids.filter(id => state.devices.some(d => d.id === id));
+      if (pendingLockTargetIds.length === 0) return;
+
+      document.getElementById('lockModalTitle').textContent = pendingLockTargetIds.length > 1
+        ? `Confirmar Bloqueio em Lote (${pendingLockTargetIds.length})`
+        : 'Confirmar Bloqueio Remoto';
+
+      document.getElementById('lockModalTargets').innerHTML = pendingLockTargetIds.map(id => {
+        const d = state.devices.find(x => x.id === id);
+        return `<div class="flex items-center justify-between gap-2"><span>• ${d.model} — ${d.client}</span><span class="font-mono text-gold-light">${d.serial}</span></div>`;
+      }).join('');
+
+      document.getElementById('lockModalMsg').value = state.rules.lockMessage;
+      document.getElementById('lockModalPhone').value = state.rules.supportPhone;
+
+      const modal = document.getElementById('lockModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeLockModal() {
+      const modal = document.getElementById('lockModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmLockAction() {
+      const reason = document.getElementById('lockModalReason').value;
+      const msg = document.getElementById('lockModalMsg').value.trim();
+      const isBulk = pendingLockTargetIds.length > 1;
+
+      pendingLockTargetIds.forEach(id => {
+        const d = state.devices.find(x => x.id === id);
+        if (!d) return;
+        d.status = 'Bloqueado';
+        d.lastCheckin = 'agora mesmo';
+        d.history.unshift({ time: nowStamp(), cmd: 'DeviceLock', status: 'Acknowledged', note: reason });
+        enqueueCmd('DeviceLock', `${d.model} (${d.serial})`, reason, 'Acknowledged');
+        addAudit(isBulk ? 'LOTE' : 'BLOQUEIO', d.serial, `DeviceLock enviado para ${d.client} (${d.model}) — Motivo: ${reason}`);
+      });
+
+      selectedIds.clear();
+      saveState();
+      closeLockModal();
+      closeDeviceDrawer();
+      renderFleet();
+      renderQuickControl();
+      renderCommandQueue();
+      showToast(`${pendingLockTargetIds.length} aparelho(s) bloqueado(s) com sucesso (DeviceLock).`, 'danger');
+    }
+
+    function unlockDevice(id) {
+      const d = state.devices.find(x => x.id === id);
+      if (!d) return;
+      d.status = 'Desbloqueado';
+      d.daysLate = 0;
+      d.asaasStatus = 'Confirmado';
+      d.lastCheckin = 'agora mesmo';
+      d.history.unshift({ time: nowStamp(), cmd: 'DisableLostMode', status: 'Acknowledged', note: 'Desbloqueio remoto liberado' });
+      enqueueCmd('DisableLostMode', `${d.model} (${d.serial})`, 'ClearLock / Release', 'Acknowledged');
+      addAudit('DESBLOQUEIO', d.serial, `Aparelho de ${d.client} (${d.model}) desbloqueado.`);
+      saveState();
+      closeDeviceDrawer();
+      renderFleet();
+      renderQuickControl();
+      renderCommandQueue();
+      showToast(`${d.model} (${d.serial}) desbloqueado com sucesso.`, 'success');
+    }
+
+    function openBulkLockModal() {
+      if (selectedIds.size === 0) return;
+      openLockModal(Array.from(selectedIds));
+    }
+
+    function bulkUnlockSelected() {
+      if (selectedIds.size === 0) return;
+      const ids = Array.from(selectedIds);
+      ids.forEach(id => {
+        const d = state.devices.find(x => x.id === id);
+        if (!d) return;
+        d.status = 'Desbloqueado';
+        d.daysLate = 0;
+        d.asaasStatus = 'Confirmado';
+        d.lastCheckin = 'agora mesmo';
+        d.history.unshift({ time: nowStamp(), cmd: 'DisableLostMode', status: 'Acknowledged', note: 'Desbloqueio em lote' });
+        enqueueCmd('DisableLostMode', `${d.model} (${d.serial})`, 'Desbloqueio em lote', 'Acknowledged');
+      });
+      addAudit('LOTE', `${ids.length} aparelhos`, `Desbloqueio em lote executado.`);
+      selectedIds.clear();
+      saveState();
+      renderFleet();
+      showToast(`${ids.length} aparelho(s) desbloqueado(s) em lote.`, 'success');
+    }
+
+    function lockAllEligibleD2() {
+      const eligible = state.devices.filter(d => d.daysLate >= 2 && d.status !== 'Bloqueado').map(d => d.id);
+      if (eligible.length === 0) {
+        showToast('Nenhum aparelho elegível em atraso D+2+ pendente de bloqueio.', 'info');
+        return;
+      }
+      openLockModal(eligible);
+    }
+
+    function sendQuickCommand(id, cmd) {
+      const d = state.devices.find(x => x.id === id);
+      if (!d) return;
+      const label = cmd === 'SendMessage' ? 'Mensagem enviada para a tela' : cmd === 'APNsPush' ? 'Check-in APNs forçado' : 'Atualização solicitada';
+      const st = cmd === 'APNsPush' ? 'Sent' : 'Acknowledged';
+      d.lastCheckin = 'agora mesmo';
+      d.history.unshift({ time: nowStamp(), cmd, status: st, note: label });
+      enqueueCmd(cmd, `${d.model} (${d.serial})`, label, st);
+      addAudit(cmd === 'SendMessage' ? 'MENSAGEM' : 'SISTEMA', d.serial, `${label} para ${d.client}.`);
+      saveState();
+      openDeviceDrawer(id);
+      updateSidebarBadges();
+      showToast(`${label} (${d.serial}).`, 'gold');
+    }
+
+    // =========================================================================
+    // CONSOLE RÁPIDO & FILA MDM
+    // =========================================================================
+    function renderQuickControl() {
+      const q = (document.getElementById('quickControlSearch')?.value || '').toLowerCase().trim();
+      const box = document.getElementById('quickControlResults');
+      if (!box) return;
+      const matches = state.devices.filter(d =>
+        !q || d.client.toLowerCase().includes(q) || d.model.toLowerCase().includes(q) || d.imei.includes(q) || d.serial.toLowerCase().includes(q)
+      ).slice(0, 6);
+
+      box.innerHTML = matches.map(d => {
+        const isLocked = d.status === 'Bloqueado';
+        return `
+          <div class="p-3.5 rounded-xl bg-obsidian border border-slateborder flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-offwhite truncate">${d.model}</p>
+              <p class="text-[11px] text-mutedgray truncate">${d.client} · <span class="font-mono text-gold-light">${d.serial}</span></p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${isLocked
+                ? `<button onclick="unlockDevice('${d.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Desbloquear</button>`
+                : `<button onclick="openLockModal(['${d.id}'])" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-bold">Bloquear</button>`
+              }
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderCommandQueue() {
+      const tbody = document.getElementById('commandQueueBody');
+      if (!tbody) return;
+      tbody.innerHTML = state.commandQueue.map(c => `
+        <tr class="hover:bg-slatehover/60 transition-colors">
+          <td class="py-3 px-5 font-mono text-mutedgray">${c.time}</td>
+          <td class="py-3 px-4 font-mono font-semibold text-gold-light">${c.command}</td>
+          <td class="py-3 px-4 text-offwhite">${c.target}</td>
+          <td class="py-3 px-4 text-mutedgray">${c.detail}</td>
+          <td class="py-3 px-5 text-right">${cmdStatusBadge(c.status)}</td>
+        </tr>
+      `).join('');
+      updateSidebarBadges();
+    }
+
+    function processPendingCommands() {
+      let count = 0;
+      state.commandQueue.forEach(c => {
+        if (c.status === 'Pending') {
+          c.status = 'Acknowledged';
+          count++;
+        }
+      });
+      if (count > 0) {
+        addAudit('SISTEMA', 'Fila MDM', `${count} comando(s) pendente(s) processado(s) como Acknowledged.`);
+        saveState();
+        renderCommandQueue();
+        showToast(`${count} comando(s) pendente(s) processado(s)!`, 'success');
+      } else {
+        showToast('Não há comandos pendentes na fila.', 'info');
+      }
+    }
+
+    // =========================================================================
+    // REGRAS D+2 & PREVIEW
+    // =========================================================================
+    function loadRulesToForm() {
+      document.getElementById('ruleD0').checked = state.rules.d0;
+      document.getElementById('ruleD1').checked = state.rules.d1;
+      document.getElementById('ruleD2Lock').checked = state.rules.d2Lock;
+      document.getElementById('ruleAutoUnlock').checked = state.rules.autoUnlock;
+      document.getElementById('defaultLockMsg').value = state.rules.lockMessage;
+      document.getElementById('defaultSupportPhone').value = state.rules.supportPhone;
+      updateLockPreview();
+    }
+
+    function updateLockPreview() {
+      document.getElementById('previewLockMsg').textContent = document.getElementById('defaultLockMsg').value || '';
+      document.getElementById('previewLockPhone').textContent = document.getElementById('defaultSupportPhone').value || '';
+    }
+
+    function saveRules(withToast = false) {
+      state.rules.d0 = document.getElementById('ruleD0').checked;
+      state.rules.d1 = document.getElementById('ruleD1').checked;
+      state.rules.d2Lock = document.getElementById('ruleD2Lock').checked;
+      state.rules.autoUnlock = document.getElementById('ruleAutoUnlock').checked;
+      state.rules.lockMessage = document.getElementById('defaultLockMsg').value.trim();
+      state.rules.supportPhone = document.getElementById('defaultSupportPhone').value.trim();
+      addAudit('REGRAS', 'Automação D+2', 'Regras de cobrança/bloqueio e texto de tela atualizados.');
+      saveState();
+      updateSidebarBadges();
+      if (withToast) showToast('Regras e mensagem padrão salvas com sucesso!', 'gold');
+    }
+
+    // =========================================================================
+    // LOG DE AUDITORIA & EXPORTAÇÕES
+    // =========================================================================
+    function renderAudit() {
+      const type = document.getElementById('auditTypeFilter')?.value || 'all';
+      const rows = state.auditLog.filter(a => type === 'all' || a.type === type);
+      document.getElementById('auditCountLabel').textContent = `${rows.length} registro(s)`;
+
+      const colors = {
+        BLOQUEIO: 'bg-red-500/15 text-red-300 border-red-500/30',
+        DESBLOQUEIO: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        CADASTRO: 'bg-gold/15 text-gold-light border-gold/30',
+        LOTE: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        MENSAGEM: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        REGRAS: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
+        SISTEMA: 'bg-slatehover text-slate-300 border-slateborder'
+      };
+
+      document.getElementById('auditTableBody').innerHTML = rows.map(r => `
+        <tr class="hover:bg-slatehover/60 transition-colors">
+          <td class="py-3 px-5 font-mono text-mutedgray">${r.time}</td>
+          <td class="py-3 px-4"><span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${colors[r.type] || colors.SISTEMA}">${r.type}</span></td>
+          <td class="py-3 px-4 text-offwhite font-medium">${r.operator}</td>
+          <td class="py-3 px-4 font-mono text-gold-light">${r.target}</td>
+          <td class="py-3 px-5 text-mutedgray">${r.desc}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportAuditCsv() {
+      const header = ['Data/Hora', 'Tipo', 'Operador', 'Alvo', 'Descricao'];
+      const lines = [header.join(';')].concat(
+        state.auditLog.map(r => [r.time, r.type, r.operator, r.target, `"${r.desc.replace(/"/g, '""')}"`].join(';'))
+      );
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'useloc-mdm-auditoria.csv';
+      a.click();
+      showToast('Log de auditoria exportado em CSV.', 'gold');
+    }
+
+    function exportFleetJson() {
+      const blob = new Blob([JSON.stringify(state.devices, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'useloc-mdm-frota.json';
+      a.click();
+      showToast('Frota exportada em JSON.', 'gold');
+    }
+
+    function resetDemoData() {
+      state = buildDefaultState();
+      selectedIds.clear();
+      saveState();
+      loadRulesToForm();
+      renderFleet();
+      renderQuickControl();
+      renderCommandQueue();
+      renderAudit();
+      showToast('Dados de demonstração restaurados para o padrão.', 'info');
+    }
+
+    // =========================================================================
+    // MODAL: NOVO APARELHO
+    // =========================================================================
+    function openNewDeviceModal() {
+      const m = document.getElementById('newDeviceModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeNewDeviceModal() {
+      const m = document.getElementById('newDeviceModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function handleCreateDevice(e) {
+      e.preventDefault();
+      const daysLate = parseInt(document.getElementById('ndDaysLate').value, 10) || 0;
+      const platform = document.getElementById('ndPlatform').value;
+      const model = document.getElementById('ndModel').value.trim();
+      const serial = document.getElementById('ndSerial').value.trim().toUpperCase();
+      const client = document.getElementById('ndClient').value.trim();
+
+      const dev = {
+        id: 'd' + Date.now(),
+        client,
+        cpf: document.getElementById('ndCpf').value.trim(),
+        model,
+        platform,
+        osVersion: platform === 'iOS' ? 'iOS 18.2' : 'Android 14',
+        imei: document.getElementById('ndImei').value.trim(),
+        serial,
+        udid: (platform === 'iOS' ? '00008130-' : 'AND-') + Math.random().toString(16).substring(2, 10).toUpperCase(),
+        supervised: true,
+        battery: 100,
+        lastCheckin: 'agora mesmo',
+        parcelCur: 1,
+        parcelTot: parseInt(document.getElementById('ndParcels').value, 10) || 12,
+        monthly: parseFloat(document.getElementById('ndMonthly').value) || 399.9,
+        deposit: parseFloat(document.getElementById('ndDeposit').value) || 800,
+        dueDate: '28/12/2026',
+        daysLate,
+        status: 'Desbloqueado',
+        asaasStatus: daysLate > 0 ? 'Vencido' : 'Confirmado',
+        history: [{ time: nowStamp(), cmd: 'DeviceInformation', status: 'Acknowledged', note: 'Aparelho cadastrado' }]
+      };
+
+      state.devices.unshift(dev);
+      addAudit('CADASTRO', serial, `Novo aparelho ${model} (${platform}) cadastrado para ${client}.`);
+      saveState();
+      closeNewDeviceModal();
+      document.getElementById('newDeviceForm').reset();
+      switchView('fleet');
+      showToast(`${model} cadastrado com sucesso!`, 'gold');
+    }
+
+    // Inicialização
+    window.addEventListener('DOMContentLoaded', () => {
+      switchView('fleet');
+      loadRulesToForm();
+    });
+  </script>
+</body>
+</html>
